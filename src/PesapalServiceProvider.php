@@ -13,13 +13,11 @@ class PesapalServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        // Publish config
         $configPath = __DIR__ . '/config/pesapal.php';
+
+        $this->mergeConfigFrom($configPath, 'pesapal');
         $this->publishes([$configPath => config_path('pesapal.php')], 'config');
-        /*
-         * replace the register include with the below
-         */
-        //$this->loadRoutesFrom(__DIR__.'/routes.php');
+        $this->loadRoutesFrom(__DIR__ . '/routes.php');
     }
 
     /**
@@ -29,8 +27,6 @@ class PesapalServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        include __DIR__ . '/routes.php';
-
         $this->app->singleton('pesapal',function () {
             return new Pesapal;
         });
