@@ -52,13 +52,13 @@ class Pesapal implements PesapalContract
         ]);
 
          $response_data = $response->json();
-         if($response_data['status'] == "200"){
+         if(($response_data['status'] ?? null) == "200"){
              $token =  $response_data['token'];
              Cache::put($token_key, $token, now()->addMinutes(4));
              return $token;
          }
 
-        $this->makeException("Invalid consumer secret/key", $response_data);
+        $this->makeException("Invalid consumer secret/key", $response_data ?: []);
 
         return false;
     }
@@ -81,11 +81,11 @@ class Pesapal implements PesapalContract
         ]);
 
         $response_data = $response->json();
-        if($response_data['status'] == "200"){
+        if(($response_data['status'] ?? null) == "200"){
             return $response_data;
         }
 
-        $this->makeException("Unable to register IPN", $response_data);
+        $this->makeException("Unable to register IPN", $response_data ?: []);
 
         return false;
     }
@@ -104,7 +104,7 @@ class Pesapal implements PesapalContract
 
         $response_data = $response->json();
 
-        if(array_key_exists('status', $response_data)){
+        if(array_key_exists('status', $response_data ?? [])){
             $this->makeException("Unable to get IPNs", $response_data);
         }
 
@@ -153,14 +153,6 @@ class Pesapal implements PesapalContract
     public function makePayment($params)
     {
 
-        if (!config('pesapal.callback_route')) {
-            $this->makeException('callback route not provided', ['error' => ['message' => 'N/A']]);
-        } else {
-            if (!Route::has(config('pesapal.callback_route'))) {
-                $this->makeException("callback route does not exist", ['error' => ['message' => 'N/A']]);
-            }
-        }
-
         if(isset($params['notification_id'])) {
             $notification_id = $params['notification_id'];
         } else{
@@ -172,7 +164,7 @@ class Pesapal implements PesapalContract
             "currency" => "KES",
             "amount" => 1,
             "description" => "",
-            "callback_url" => route(config('pesapal.callback_route')),
+            "callback_url" => $this->resolveCallbackUrl($params),
             "redirect_mode" => "TOP_WINDOW",
             "cancellation_url" => "",
             "notification_id" => $notification_id,
@@ -238,11 +230,11 @@ class Pesapal implements PesapalContract
         $response = Http::withToken($token)->post($url, $defaults);
 
         $response_data = $response->json();
-        if($response_data['status'] == "200"){
+        if(($response_data['status'] ?? null) == "200"){
             return '<iframe src="' . $response_data['redirect_url'] . '" width="' . $params['width'] . '" height="' . $params['height'] . '" scrolling="auto" frameBorder="0"> <p>Unable to load the payment page</p> </iframe>';
         }
 
-        $this->makeException("Unable to make payment", $response_data);
+        $this->makeException("Unable to make payment", $response_data ?: []);
 
         return false;
     }
@@ -266,7 +258,7 @@ class Pesapal implements PesapalContract
         ]);
 
         $response_data = $response->json();
-        if($response_data['status'] == "200"){
+        if(($response_data['status'] ?? null) == "200"){
             $statuses = ['INVALID','COMPLETED','FAILED','REVERSED'];
             //UPDATE YOUR DB TABLE WITH NEW STATUS FOR TRANSACTION WITH pesapal_transaction_tracking_id $pesapalTrackingId
             $transaction_id = $pesapalTrackingId;
@@ -285,7 +277,7 @@ class Pesapal implements PesapalContract
             ]);
         }
 
-        $this->makeException("Invalid order tracking ID", $response_data);
+        $this->makeException("Invalid order tracking ID", $response_data ?: []);
 
         return false;
     }
@@ -312,11 +304,11 @@ class Pesapal implements PesapalContract
         ]);
 
         $response_data = $response->json();
-        if($response_data['status'] == "200"){
+        if(($response_data['status'] ?? null) == "200"){
             return $response_data;
         }
 
-        $this->makeException("Unable to make a refund", $response_data);
+        $this->makeException("Unable to make a refund", $response_data ?: []);
 
         return false;
     }
@@ -337,11 +329,11 @@ class Pesapal implements PesapalContract
         ]);
 
         $response_data = $response->json();
-        if($response_data['status'] == "200"){
+        if(($response_data['status'] ?? null) == "200"){
             return $response_data;
         }
 
-        $this->makeException("Unable to cancel order", $response_data);
+        $this->makeException("Unable to cancel order", $response_data ?: []);
 
         return false;
     }
@@ -364,12 +356,12 @@ class Pesapal implements PesapalContract
         ]);
 
         $response_data = $response->json();
-        if($response_data['status'] == "200"){
+        if(($response_data['status'] ?? null) == "200"){
             $statuses = ['INVALID','COMPLETED','FAILED','REVERSED'];
             return $statuses[$response_data['status_code']];
         }
 
-        $this->makeException("Unable to get transaction status", $response_data);
+        $this->makeException("Unable to get transaction status", $response_data ?: []);
 
         return false;
     }
@@ -404,8 +396,35 @@ class Pesapal implements PesapalContract
      * @return null
      * @throws PesapalException
      */
+    private function resolveCallbackUrl(array $params): string
+    {
+        if (!empty($params['callback_url'])) {
+            return $params['callback_url'];
+        }
+
+        if (!empty($params['callback_route'])) {
+            if (filter_var($params['callback_route'], FILTER_VALIDATE_URL)) {
+                return $params['callback_route'];
+            }
+
+            if (Route::has($params['callback_route'])) {
+                return route($params['callback_route']);
+            }
+        }
+
+        $route = config('pesapal.callback_route');
+
+        if ($route && Route::has($route)) {
+            return route($route);
+        }
+
+        return url('pesapal-callback');
+    }
+
     private function makeException($message, $data){
-        throw new PesapalException($message." : ".$data['error']['message']);
+        $apiMessage = $data['error']['message'] ?? $data['message'] ?? 'N/A';
+
+        throw new PesapalException($message." : ".$apiMessage);
     }
 
 }
