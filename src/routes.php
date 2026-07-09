@@ -1,4 +1,7 @@
 <?php
 
-Route::get('pesapal-callback',['as'=>'pesapal-callback', 'uses'=>'Knox\Pesapal\PesapalAPIController@handleCallback']);
-Route::get('pesapal-ipn', ['as'=>'pesapal-ipn', 'uses'=>'Knox\Pesapal\PesapalAPIController@handleIPN']);
+use Illuminate\Support\Facades\Route;
+use Knox\Pesapal\PesapalAPIController;
+
+Route::get('pesapal-callback', [PesapalAPIController::class, 'handleCallback'])->name('pesapal-callback');
+Route::get('pesapal-ipn', [PesapalAPIController::class, 'handleIPN'])->name('pesapal-ipn');
